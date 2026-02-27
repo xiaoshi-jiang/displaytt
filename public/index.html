@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>车间大屏看板监测</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      min-height: 100vh;
+      color: #fff;
+      padding: 30px 20px;
+    }
+
+    .page-header {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .page-header h1 {
+      font-size: 32px;
+      background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+
+    .page-header p {
+      color: rgba(255,255,255,0.45);
+      font-size: 14px;
+    }
+
+    /* ====== 添加区域 ====== */
+    .add-section {
+      max-width: 900px;
+      margin: 0 auto 30px;
+      background: rgba(255,255,255,0.07);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px;
+      padding: 24px 28px;
+    }
+
+    .add-section h3 {
+      font-size: 15px;
+      color: rgba(255,255,255,0.6);
+      margin-bottom: 14px;
+    }
+
+    .add-form {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .add-form input, .add-form select {
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.3s;
+    }
+
+    .add-form input:focus, .add-form select:focus { border-color: #3a7bd5; }
+    .add-form input::placeholder { color: rgba(255,255,255,0.3); }
+    .add-form select option { background: #302b63; }
+
+    .add-form .ip-input { flex: 2; min-width: 160px; }
+    .add-form .label-input { flex: 1; min-width: 100px; }
+
+    .btn {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+      white-space: nowrap;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+
+    .btn-add {
+      background: linear-gradient(135deg, #3a7bd5, #00d2ff);
+      color: #fff;
+    }
+
+    .btn-add:hover { box-shadow: 0 4px 16px rgba(58,123,213,0.4); }
+
+    .add-msg {
+      width: 100%;
+      margin-top: 8px;
+      font-size: 13px;
+      min-height: 20px;
+    }
+
+    .add-msg.error { color: #ff5252; }
+    .add-msg.ok { color: #00e676; }
+
+    /* ====== 统计栏 ====== */
+    .stats-bar {
+      max-width: 900px;
+      margin: 0 auto 20px;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .stat-card {
+      flex: 1;
+      min-width: 100px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 12px;
+      padding: 14px 18px;
+      text-align: center;
+    }
+
+    .stat-card .stat-num {
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    .stat-card .stat-label {
+      font-size: 12px;
+      color: rgba(255,255,255,0.4);
+      margin-top: 2px;
+    }
+
+    .stat-num.total { color: #64b5f6; }
+    .stat-num.online { color: #00e676; }
+    .stat-num.offline { color: #ff5252; }
+
+    /* ====== IP 卡片网格 ====== */
+    .cards-grid {
+      max-width: 900px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 20px;
+    }
+
+    .ip-card {
+      background: rgba(255,255,255,0.05);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 18px;
+      padding: 0;
+      transition: all 0.35s;
+      overflow: hidden;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    }
+
+    .ip-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+    }
+
+    .ip-card.card-online {
+      border-color: rgba(0,230,118,0.25);
+      box-shadow: 0 4px 20px rgba(0,230,118,0.08);
+    }
+
+    .ip-card.card-offline {
+      border-color: rgba(255,82,82,0.2);
+      box-shadow: 0 4px 20px rgba(255,82,82,0.06);
+    }
+
+    /* 卡片顶部状态条 */
+    .card-status-bar {
+      height: 4px;
+      width: 100%;
+    }
+
+    .card-status-bar.online { background: linear-gradient(90deg, #00e676, #69f0ae); }
+    .card-status-bar.offline { background: linear-gradient(90deg, #ff5252, #ff8a80); }
+    .card-status-bar.unknown { background: linear-gradient(90deg, #555, #888); }
+
+    .card-body {
+      padding: 20px 22px 18px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .card-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .status-dot.online {
+      background: #00e676;
+      box-shadow: 0 0 12px rgba(0,230,118,0.7);
+      animation: pulse 1.5s infinite;
+    }
+
+    .status-dot.offline {
+      background: #ff5252;
+      box-shadow: 0 0 10px rgba(255,82,82,0.5);
+    }
+
+    .status-dot.unknown {
+      background: #666;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .card-info {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card-label {
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .card-ip {
+      font-size: 12px;
+      color: rgba(255,255,255,0.35);
+      font-family: Consolas, monospace;
+      margin-top: 2px;
+    }
+
+    .card-right { display: flex; align-items: center; gap: 8px; }
+
+    .card-status-text {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 20px;
+    }
+
+    .card-status-text.online {
+      color: #00e676;
+      background: rgba(0,230,118,0.1);
+    }
+
+    .card-status-text.offline {
+      color: #ff5252;
+      background: rgba(255,82,82,0.1);
+    }
+
+    .card-status-text.unknown {
+      color: #888;
+      background: rgba(255,255,255,0.06);
+    }
+
+    .btn-sm {
+      padding: 6px 14px;
+      font-size: 12px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    .btn-remove {
+      background: rgba(255,82,82,0.12);
+      color: #ff5252;
+    }
+
+    .btn-remove:hover {
+      background: rgba(255,82,82,0.3);
+    }
+
+    /* 快捷按钮行 */
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .btn-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border: none;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.25s;
+      flex: 1;
+      justify-content: center;
+      min-width: 0;
+    }
+
+    .btn-action:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn-action-manage {
+      background: linear-gradient(135deg, #7c4dff, #536dfe);
+      color: #fff;
+    }
+
+    .btn-action-manage:hover {
+      box-shadow: 0 4px 16px rgba(124,77,255,0.4);
+    }
+
+    .btn-action-visit {
+      background: linear-gradient(135deg, #00e676, #00c853);
+      color: #000;
+    }
+
+    .btn-action-visit:hover {
+      box-shadow: 0 4px 16px rgba(0,230,118,0.4);
+    }
+
+    .btn-action-disabled {
+      background: rgba(255,255,255,0.06);
+      color: rgba(255,255,255,0.25);
+      cursor: not-allowed;
+    }
+
+    .btn-action-disabled:hover {
+      transform: none;
+      box-shadow: none;
+    }
+
+    /* 目标链接信息 */
+    .card-target {
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      background: rgba(0,230,118,0.05);
+      border: 1px solid rgba(0,230,118,0.12);
+      border-radius: 10px;
+      display: none;
+    }
+
+    .card-target.show { display: block; }
+
+    .card-target-title {
+      font-size: 11px;
+      color: #00e676;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-weight: 600;
+    }
+
+    .card-target-url {
+      font-size: 11px;
+      color: rgba(255,255,255,0.4);
+      word-break: break-all;
+      font-family: Consolas, monospace;
+      margin-bottom: 6px;
+    }
+
+    .card-visit-status {
+      font-size: 11px;
+    }
+
+    /* 日志折叠 */
+    .card-logs-toggle {
+      margin-top: 6px;
+      font-size: 12px;
+      color: rgba(255,255,255,0.3);
+      cursor: pointer;
+      user-select: none;
+      padding: 4px 0;
+    }
+
+    .card-logs-toggle:hover { color: rgba(255,255,255,0.55); }
+
+    .card-logs {
+      margin-top: 6px;
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s;
+    }
+
+    .card-logs.open { max-height: 220px; overflow-y: auto; }
+
+    .card-logs::-webkit-scrollbar { width: 4px; }
+    .card-logs::-webkit-scrollbar-track { background: transparent; }
+    .card-logs::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+
+    .log-item {
+      padding: 4px 8px;
+      border-radius: 5px;
+      margin-bottom: 2px;
+      font-size: 11px;
+      display: flex;
+      gap: 8px;
+      color: rgba(255,255,255,0.45);
+    }
+
+    .log-item .log-time { color: rgba(255,255,255,0.2); flex-shrink: 0; }
+    .log-item.online-log { background: rgba(0,230,118,0.04); color: #00e676; }
+    .log-item.offline-log { background: rgba(255,82,82,0.04); color: #ff5252; }
+    .log-item.info-log { background: rgba(58,123,213,0.04); color: #64b5f6; }
+
+    .card-meta {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 11px;
+      color: rgba(255,255,255,0.2);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* 空态 */
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: rgba(255,255,255,0.3);
+      grid-column: 1 / -1;
+    }
+
+    .empty-state .empty-icon { font-size: 48px; margin-bottom: 12px; }
+    .empty-state p { font-size: 14px; }
+
+    /* 自动刷新指示器 */
+    .refresh-bar {
+      max-width: 900px;
+      margin: 0 auto 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .refresh-info {
+      font-size: 12px;
+      color: rgba(255,255,255,0.3);
+    }
+
+    .auto-visit-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: rgba(255,255,255,0.5);
+      cursor: pointer;
+    }
+
+    .auto-visit-toggle input {
+      accent-color: #3a7bd5;
+      width: 15px;
+      height: 15px;
+    }
+
+    /* ====== 登录遮罩 ====== */
+    .login-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+    }
+
+    .login-overlay.hidden { display: none; }
+
+    .login-box {
+      background: rgba(255,255,255,0.07);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 20px;
+      padding: 48px 40px;
+      width: 380px;
+      max-width: 90vw;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+      text-align: center;
+    }
+
+    .login-box h2 {
+      font-size: 24px;
+      margin-bottom: 8px;
+      background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .login-box .login-sub {
+      color: rgba(255,255,255,0.4);
+      font-size: 13px;
+      margin-bottom: 30px;
+    }
+
+    .login-box input {
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      font-size: 15px;
+      outline: none;
+      margin-bottom: 14px;
+      transition: border-color 0.3s;
+    }
+
+    .login-box input::placeholder {
+      color: rgba(255,255,255,0.3);
+    }
+
+    .login-box input:focus {
+      border-color: #3a7bd5;
+      box-shadow: 0 0 0 3px rgba(58,123,213,0.2);
+    }
+
+    .login-box .btn-login {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #3a7bd5, #00d2ff);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.3s;
+      margin-top: 6px;
+    }
+
+    .login-box .btn-login:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(58,123,213,0.4);
+    }
+
+    .login-box .login-error {
+      color: #ff5252;
+      font-size: 13px;
+      margin-top: 12px;
+      min-height: 20px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 登录遮罩 -->
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <h2>🔐 登录验证</h2>
+      <p class="login-sub">车间大屏看板监测系统</p>
+      <input type="text" id="loginUser" placeholder="账号" autocomplete="username" spellcheck="false">
+      <input type="password" id="loginPass" placeholder="密码" autocomplete="current-password">
+      <button class="btn-login" onclick="doLogin()">登 录</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="page-header">
+    <h1>🌐 车间大屏看板监测</h1>
+  </div>
+
+  <!-- 添加 IP -->
+  <div class="add-section">
+    <h3>➕ 添加监测 IP</h3>
+    <div class="add-form">
+      <input class="ip-input" type="text" id="ipInput" placeholder="IP 地址，如 192.168.1.100" spellcheck="false">
+      <input class="label-input" type="text" id="labelInput" placeholder="备注名 (可选)" spellcheck="false">
+      <button class="btn btn-add" onclick="addMonitor()">添加</button>
+    </div>
+
+    </div>
+    <div class="add-msg" id="addMsg"></div>
+  </div>
+
+  <!-- 统计 -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-card"><div class="stat-num total" id="statTotal">0</div><div class="stat-label">监测总数</div></div>
+    <div class="stat-card"><div class="stat-num online" id="statOnline">0</div><div class="stat-label">在线</div></div>
+    <div class="stat-card"><div class="stat-num offline" id="statOffline">0</div><div class="stat-label">离线</div></div>
+  </div>
+
+  <!-- 刷新 -->
+  <div class="refresh-bar">
+
+  </div>
+
+  <!-- IP 卡片列表 -->
+  <div class="cards-grid" id="cardsGrid">
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">📡</div>
+      <p>暂无监测目标，请在上方添加 IP 地址</p>
+    </div>
+  </div>
+
+  <script>
+    // ====== 登录 & Token 管理 ======
+    let authToken = localStorage.getItem('authToken') || '';
+
+    function authHeaders() {
+      return { 'Content-Type': 'application/json', 'X-Auth-Token': authToken };
+    }
+
+    // 检查是否已登录
+    async function checkAuth() {
+      if (!authToken) { showLogin(); return; }
+      try {
+        const res = await fetch('/api/monitors', { headers: { 'X-Auth-Token': authToken } });
+        if (res.status === 401) { showLogin(); return; }
+        hideLogin();
+      } catch { showLogin(); }
+    }
+
+    function showLogin() {
+      document.getElementById('loginOverlay').classList.remove('hidden');
+    }
+
+    function hideLogin() {
+      document.getElementById('loginOverlay').classList.add('hidden');
+    }
+
+    document.getElementById('loginPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+    async function doLogin() {
+      const username = document.getElementById('loginUser').value.trim();
+      const password = document.getElementById('loginPass').value;
+      const errEl = document.getElementById('loginError');
+      errEl.textContent = '';
+
+      if (!username || !password) { errEl.textContent = '请输入账号和密码'; return; }
+
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (data.success) {
+          authToken = data.token;
+          localStorage.setItem('authToken', authToken);
+          hideLogin();
+          refreshPanel();
+        } else {
+          errEl.textContent = data.message || '登录失败';
+        }
+      } catch (err) {
+        errEl.textContent = '网络错误: ' + err.message;
+      }
+    }
+
+    checkAuth();
+
+    // ====== DOM 元素 ======
+    const ipInput = document.getElementById('ipInput');
+    const labelInput = document.getElementById('labelInput');
+    const addMsg = document.getElementById('addMsg');
+    const cardsGrid = document.getElementById('cardsGrid');
+    const emptyState = document.getElementById('emptyState');
+
+    // 记录展开日志的 IP
+    const expandedLogs = new Set();
+
+    // ====== 添加监测 ======
+    ipInput.addEventListener('keydown', e => { if (e.key === 'Enter') addMonitor(); });
+
+    async function addMonitor() {
+      const ip = ipInput.value.trim();
+      if (!ip) { showAddMsg('请输入 IP 地址', true); return; }
+
+      const label = labelInput.value.trim() || ip;
+
+      try {
+        const res = await fetch('/api/monitors', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ ip, label })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showAddMsg(`✅ ${ip} 已添加`, false);
+          ipInput.value = '';
+          labelInput.value = '';
+          refreshPanel(); // 立即刷新
+        } else {
+          showAddMsg(data.message, true);
+        }
+      } catch (err) {
+        showAddMsg('请求失败: ' + err.message, true);
+      }
+    }
+
+    function showAddMsg(msg, isError) {
+      addMsg.textContent = msg;
+      addMsg.className = 'add-msg ' + (isError ? 'error' : 'ok');
+      setTimeout(() => { addMsg.textContent = ''; }, 4000);
+    }
+
+    // ====== 移除监测 ======
+    async function removeMonitor(ip) {
+      if (!confirm(`确定移除 ${ip} 的监测？`)) return;
+      try {
+        await fetch('/api/monitors/' + encodeURIComponent(ip), { method: 'DELETE', headers: authHeaders() });
+        refreshPanel();
+      } catch {}
+    }
+
+    // ====== 手动触发后台访问 ======
+    async function manualVisit(ip) {
+      try {
+        const res = await fetch('/api/monitors/' + encodeURIComponent(ip) + '/visit', { method: 'POST', headers: authHeaders() });
+        const data = await res.json();
+        if (data.success) {
+          showAddMsg(`已对 ${ip} 发起后台访问`, false);
+        } else {
+          showAddMsg(data.message, true);
+        }
+        setTimeout(refreshPanel, 1500);
+      } catch (err) {
+        showAddMsg('请求失败: ' + err.message, true);
+      }
+    }
+
+    // ====== 面板刷新 ======
+    async function refreshPanel() {
+      try {
+        const res = await fetch('/api/monitors', { headers: authHeaders() });
+        if (res.status === 401) { showLogin(); return; }
+        const data = await res.json();
+        if (!data.success) return;
+
+        const monitors = data.monitors;
+
+        // 统计
+        document.getElementById('statTotal').textContent = monitors.length;
+        document.getElementById('statOnline').textContent = monitors.filter(m => m.alive === true).length;
+        document.getElementById('statOffline').textContent = monitors.filter(m => m.alive === false).length;
+
+        if (monitors.length === 0) {
+          emptyState.style.display = 'block';
+          // 清除卡片
+          cardsGrid.querySelectorAll('.ip-card').forEach(c => c.remove());
+          return;
+        }
+
+        emptyState.style.display = 'none';
+        renderCards(monitors);
+      } catch {}
+    }
+
+    function renderCards(monitors) {
+      // 建一个 map 来复用/更新现有的卡片 DOM
+      const existingCards = {};
+      cardsGrid.querySelectorAll('.ip-card').forEach(card => {
+        existingCards[card.dataset.ip] = card;
+      });
+
+      const currentIPs = new Set(monitors.map(m => m.ip));
+
+      // 移除已不存在的卡片
+      for (const ip of Object.keys(existingCards)) {
+        if (!currentIPs.has(ip)) {
+          existingCards[ip].remove();
+          delete existingCards[ip];
+        }
+      }
+
+      monitors.forEach(mon => {
+        let card = existingCards[mon.ip];
+        if (!card) {
+          card = createCard(mon);
+          cardsGrid.appendChild(card);
+        } else {
+          updateCard(card, mon);
+        }
+
+        // 后台访问由服务器自动完成，无需前端操作
+      });
+    }
+
+    function createCard(mon) {
+      const card = document.createElement('div');
+      card.className = 'ip-card';
+      card.dataset.ip = mon.ip;
+      updateCardInner(card, mon);
+      return card;
+    }
+
+    function updateCard(card, mon) {
+      updateCardInner(card, mon);
+    }
+
+    function updateCardInner(card, mon) {
+      const statusClass = mon.alive === true ? 'online' : (mon.alive === false ? 'offline' : 'unknown');
+      const statusLabel = mon.alive === true ? `在线 ${mon.time ? mon.time + 'ms' : ''}` : (mon.alive === false ? '离线' : '等待检测...');
+      const cardBorderClass = mon.alive === true ? 'card-online' : (mon.alive === false ? 'card-offline' : '');
+      const isExpanded = expandedLogs.has(mon.ip);
+
+      card.className = `ip-card ${cardBorderClass}`;
+
+      const displayLabel = mon.label !== mon.ip ? mon.label : '';
+
+      const manageUrl = `http://${mon.ip}:2323/home`;
+
+      card.innerHTML = `
+        <div class="card-status-bar ${statusClass}"></div>
+        <div class="card-body">
+          <div class="card-header">
+            <div class="card-left">
+              <span class="status-dot ${statusClass}"></span>
+              <div class="card-info">
+                <span class="card-label">${escHtml(displayLabel || mon.ip)}</span>
+                ${displayLabel ? `<span class="card-ip">${escHtml(mon.ip)}</span>` : `<span class="card-ip">IP 地址</span>`}
+              </div>
+            </div>
+            <div class="card-right">
+              <span class="card-status-text ${statusClass}">${statusLabel}</span>
+              <button class="btn-sm btn-remove" onclick="removeMonitor('${escHtml(mon.ip)}')">✕</button>
+            </div>
+          </div>
+
+          <div class="card-actions">
+            <a class="btn-action btn-action-manage" href="${escHtml(manageUrl)}" target="_blank" rel="noopener noreferrer">🖥️ 管理面板</a>
+          </div>
+
+          <div class="card-target ${mon.alive === true ? 'show' : ''}">
+            <div class="card-target-title">🎯 自动后台访问</div>
+            <div class="card-target-url">${escHtml(mon.targetUrl)}</div>
+            <div class="card-visit-status">
+              ${mon.lastVisit ? `<span style="color:${mon.lastVisit.success ? '#00e676' : '#ff5252'}">${mon.lastVisit.success ? '✅ 成功' : '❌ 失败'}${mon.lastVisit.status ? ' HTTP ' + mon.lastVisit.status : ''} · ${new Date(mon.lastVisit.time).toLocaleTimeString('zh-CN')}</span>` : '<span style="color:rgba(255,255,255,0.25)">等待首次访问</span>'}
+            </div>
+          </div>
+
+          <div class="card-logs-toggle" onclick="toggleLogs('${escHtml(mon.ip)}', this)">
+            ${isExpanded ? '▼' : '▶'} 检测日志 (${mon.logs.length})
+          </div>
+          <div class="card-logs ${isExpanded ? 'open' : ''}" id="logs-${CSS.escape(mon.ip)}">
+            ${mon.logs.map(l => `
+              <div class="log-item ${l.type}-log">
+                <span class="log-time">${l.time}</span>
+                <span>${escHtml(l.message)}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="card-meta">
+            <span>1s/次 · 5min窗口</span>
+            <span>最后检测 ${mon.lastCheck ? new Date(mon.lastCheck).toLocaleTimeString('zh-CN') : '--'}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleLogs(ip, el) {
+      if (expandedLogs.has(ip)) {
+        expandedLogs.delete(ip);
+      } else {
+        expandedLogs.add(ip);
+      }
+      // 直接切换
+      const logsDiv = document.getElementById('logs-' + CSS.escape(ip));
+      if (logsDiv) logsDiv.classList.toggle('open');
+      if (el) el.textContent = (expandedLogs.has(ip) ? '▼' : '▶') + el.textContent.substring(1);
+    }
+
+    function escHtml(s) {
+      const d = document.createElement('div');
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    // ====== 定时刷新 ======
+    refreshPanel();
+    setInterval(refreshPanel, 3000);
+  </script>
+</body>
+</html>
