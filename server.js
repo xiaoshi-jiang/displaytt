@@ -50,6 +50,7 @@ function loadData() {
         lastPingAlive: false,
         logs: [],
         timer: null,
+        retryTimer: null,
         interval: 1,
         lastVisit: null,
         visitFailed: false,
@@ -144,6 +145,7 @@ function startMonitorLoop(mon) {
 
 function stopMonitorLoop(mon) {
   if (mon.timer) { clearInterval(mon.timer); mon.timer = null; }
+  if (mon.retryTimer) { clearTimeout(mon.retryTimer); mon.retryTimer = null; }
 }
 
 // 后台 HTTP GET 访问目标页面（失败自动重试，最多 20 次，间隔 5 秒）
@@ -152,6 +154,8 @@ const VISIT_RETRY_DELAY = 5000; // 5 秒
 
 function visitTargetUrl(mon, attempt) {
   attempt = attempt || 1;
+  // 检查 monitor 是否已被删除
+  if (!monitors[mon.ip]) return;
   const url = mon.targetUrl;
   console.log(`[VISIT] 后台访问 (第${attempt}次): ${url}`);
 
@@ -203,8 +207,10 @@ function retryVisit(mon, attempt) {
   }
   const next = attempt + 1;
   addMonitorLog(mon, `🔄 ${VISIT_RETRY_DELAY / 1000}秒后第${next}次重试...`, 'info');
-  setTimeout(() => {
-    // 重试前再次检查是否还在线
+  mon.retryTimer = setTimeout(() => {
+    mon.retryTimer = null;
+    // 重试前检查是否还存在且在线
+    if (!monitors[mon.ip]) return;
     if (mon.alive) {
       visitTargetUrl(mon, next);
     } else {
@@ -279,6 +285,7 @@ app.post('/api/monitors', (req, res) => {
     lastPingAlive: false, // 最近一次 ping 的原始结果
     logs: [],
     timer: null,
+    retryTimer: null,
     interval: 1,         // 固定 1 秒
     lastVisit: null,       // { time, status, success, error? }
     visitFailed: false,     // 20次重试仍失败时为 true
