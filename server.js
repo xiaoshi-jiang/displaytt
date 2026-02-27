@@ -52,6 +52,7 @@ function loadData() {
         timer: null,
         interval: 1,
         lastVisit: null,
+        visitFailed: false,
         targetUrl: getTargetUrl(item.ip)
       };
 
@@ -115,6 +116,7 @@ function startMonitorLoop(mon) {
 
       if (!wasAlive) {
         // 离线 → 在线：记日志 + 后台访问目标页面
+        mon.visitFailed = false; // 重置访问失败标记
         addMonitorLog(mon, `✅ ${mon.ip} 在线 — 延迟 ${result.time || '--'}ms`, 'online');
         addMonitorLog(mon, `🚀 ${mon.ip} 刚刚上线！正在后台访问目标页面...`, 'info');
         visitTargetUrl(mon);
@@ -161,6 +163,7 @@ function visitTargetUrl(mon, attempt) {
       const success = status >= 200 && status < 400;
       mon.lastVisit = { time: new Date().toISOString(), status, success };
       if (success) {
+        mon.visitFailed = false;
         addMonitorLog(mon, `🌐 后台访问成功 (HTTP ${status})${attempt > 1 ? '（第' + attempt + '次尝试）' : ''}`, 'info');
         console.log(`[VISIT] ${mon.ip} 访问成功 HTTP ${status}`);
       } else {
@@ -188,7 +191,8 @@ function visitTargetUrl(mon, attempt) {
 
 function retryVisit(mon, attempt) {
   if (attempt >= MAX_VISIT_RETRIES) {
-    addMonitorLog(mon, `❌ 后台访问已重试 ${MAX_VISIT_RETRIES} 次仍失败，停止重试`, 'offline');
+    mon.visitFailed = true;
+    addMonitorLog(mon, `❌ 后台访问已重试 ${MAX_VISIT_RETRIES} 次仍失败，请手动处理`, 'offline');
     console.log(`[VISIT] ${mon.ip} 重试 ${MAX_VISIT_RETRIES} 次后放弃`);
     return;
   }
@@ -277,6 +281,7 @@ app.post('/api/monitors', (req, res) => {
     timer: null,
     interval: 1,         // 固定 1 秒
     lastVisit: null,       // { time, status, success, error? }
+    visitFailed: false,     // 20次重试仍失败时为 true
     targetUrl: getTargetUrl(ip)
   };
 
@@ -313,6 +318,7 @@ app.get('/api/monitors', (req, res) => {
     interval: m.interval,
     targetUrl: m.targetUrl,
     lastVisit: m.lastVisit,
+    visitFailed: m.visitFailed || false,
     logs: m.logs.slice(0, 30) // 只返回最近 30 条
   }));
   res.json({ success: true, monitors: list });
@@ -330,8 +336,20 @@ app.post('/api/monitors/:ip/visit', (req, res) => {
   const mon = monitors[req.params.ip];
   if (!mon) return res.json({ success: false, message: 'IP 不在监测列表' });
   if (!mon.alive) return res.json({ success: false, message: '设备离线，无法访问' });
+  mon.visitFailed = false;
   visitTargetUrl(mon);
   res.json({ success: true, message: '已发起后台访问' });
+});
+
+// 手动标记访问成功（人工确认）
+app.post('/api/monitors/:ip/mark-success', (req, res) => {
+  const mon = monitors[req.params.ip];
+  if (!mon) return res.json({ success: false, message: 'IP 不在监测列表' });
+  mon.visitFailed = false;
+  mon.lastVisit = { time: new Date().toISOString(), status: 200, success: true };
+  addMonitorLog(mon, `✅ 人工标记访问成功`, 'online');
+  console.log(`[MANUAL] ${mon.ip} 人工标记访问成功`);
+  res.json({ success: true, message: '已标记为访问成功' });
 });
 
 // ==================== 启动 ====================

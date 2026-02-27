@@ -173,6 +173,11 @@
       box-shadow: 0 4px 20px rgba(255,82,82,0.06);
     }
 
+    .ip-card.card-visit-failed {
+      border-color: rgba(255,152,0,0.3);
+      box-shadow: 0 4px 20px rgba(255,152,0,0.1);
+    }
+
     /* 卡片顶部状态条 */
     .card-status-bar {
       height: 4px;
@@ -182,6 +187,7 @@
     .card-status-bar.online { background: linear-gradient(90deg, #00e676, #69f0ae); }
     .card-status-bar.offline { background: linear-gradient(90deg, #ff5252, #ff8a80); }
     .card-status-bar.unknown { background: linear-gradient(90deg, #555, #888); }
+    .card-status-bar.visit-failed { background: linear-gradient(90deg, #ff9800, #ffb74d); }
 
     .card-body {
       padding: 20px 22px 18px;
@@ -220,6 +226,12 @@
 
     .status-dot.unknown {
       background: #666;
+    }
+
+    .status-dot.visit-failed {
+      background: #ff9800;
+      box-shadow: 0 0 12px rgba(255,152,0,0.7);
+      animation: pulse 1.5s infinite;
     }
 
     @keyframes pulse {
@@ -267,6 +279,31 @@
     .card-status-text.unknown {
       color: #888;
       background: rgba(255,255,255,0.06);
+    }
+
+    .card-status-text.visit-failed {
+      color: #ff9800;
+      background: rgba(255,152,0,0.12);
+    }
+
+    .btn-mark-success {
+      background: linear-gradient(135deg, #00e676, #00c853);
+      color: #000;
+      font-weight: 700;
+    }
+
+    .btn-mark-success:hover {
+      box-shadow: 0 4px 16px rgba(0,230,118,0.4);
+    }
+
+    .btn-retry-visit {
+      background: linear-gradient(135deg, #ff9800, #f57c00);
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .btn-retry-visit:hover {
+      box-shadow: 0 4px 16px rgba(255,152,0,0.4);
     }
 
     .btn-sm {
@@ -593,6 +630,7 @@
     <div class="stat-card"><div class="stat-num total" id="statTotal">0</div><div class="stat-label">监测总数</div></div>
     <div class="stat-card"><div class="stat-num online" id="statOnline">0</div><div class="stat-label">在线</div></div>
     <div class="stat-card"><div class="stat-num offline" id="statOffline">0</div><div class="stat-label">离线</div></div>
+    <div class="stat-card"><div class="stat-num" id="statVisitFailed" style="color:#ff9800">0</div><div class="stat-label">访问异常</div></div>
   </div>
 
   <!-- 刷新 -->
@@ -736,6 +774,39 @@
       }
     }
 
+    // ====== 重新访问（访问失败后重试） ======
+    async function retryVisit(ip) {
+      try {
+        const res = await fetch('/api/monitors/' + encodeURIComponent(ip) + '/visit', { method: 'POST', headers: authHeaders() });
+        const data = await res.json();
+        if (data.success) {
+          showAddMsg(`已对 ${ip} 重新发起后台访问`, false);
+        } else {
+          showAddMsg(data.message, true);
+        }
+        setTimeout(refreshPanel, 1500);
+      } catch (err) {
+        showAddMsg('请求失败: ' + err.message, true);
+      }
+    }
+
+    // ====== 人工标记访问成功 ======
+    async function markSuccess(ip) {
+      if (!confirm(`确定将 ${ip} 手动标记为访问成功？`)) return;
+      try {
+        const res = await fetch('/api/monitors/' + encodeURIComponent(ip) + '/mark-success', { method: 'POST', headers: authHeaders() });
+        const data = await res.json();
+        if (data.success) {
+          showAddMsg(`已将 ${ip} 标记为访问成功`, false);
+        } else {
+          showAddMsg(data.message, true);
+        }
+        refreshPanel();
+      } catch (err) {
+        showAddMsg('请求失败: ' + err.message, true);
+      }
+    }
+
     // ====== 面板刷新 ======
     async function refreshPanel() {
       try {
@@ -748,8 +819,9 @@
 
         // 统计
         document.getElementById('statTotal').textContent = monitors.length;
-        document.getElementById('statOnline').textContent = monitors.filter(m => m.alive === true).length;
+        document.getElementById('statOnline').textContent = monitors.filter(m => m.alive === true && !m.visitFailed).length;
         document.getElementById('statOffline').textContent = monitors.filter(m => m.alive === false).length;
+        document.getElementById('statVisitFailed').textContent = monitors.filter(m => m.alive === true && m.visitFailed).length;
 
         if (monitors.length === 0) {
           emptyState.style.display = 'block';
@@ -806,9 +878,10 @@
     }
 
     function updateCardInner(card, mon) {
-      const statusClass = mon.alive === true ? 'online' : (mon.alive === false ? 'offline' : 'unknown');
-      const statusLabel = mon.alive === true ? `在线 ${mon.time ? mon.time + 'ms' : ''}` : (mon.alive === false ? '离线' : '等待检测...');
-      const cardBorderClass = mon.alive === true ? 'card-online' : (mon.alive === false ? 'card-offline' : '');
+      const isVisitFailed = mon.alive === true && mon.visitFailed;
+      const statusClass = isVisitFailed ? 'visit-failed' : (mon.alive === true ? 'online' : (mon.alive === false ? 'offline' : 'unknown'));
+      const statusLabel = isVisitFailed ? '在线·访问失败' : (mon.alive === true ? `在线 ${mon.time ? mon.time + 'ms' : ''}` : (mon.alive === false ? '离线' : '等待检测...'));
+      const cardBorderClass = isVisitFailed ? 'card-visit-failed' : (mon.alive === true ? 'card-online' : (mon.alive === false ? 'card-offline' : ''));
       const isExpanded = expandedLogs.has(mon.ip);
 
       card.className = `ip-card ${cardBorderClass}`;
@@ -836,6 +909,10 @@
 
           <div class="card-actions">
             <a class="btn-action btn-action-manage" href="${escHtml(manageUrl)}" target="_blank" rel="noopener noreferrer">🖥️ 管理面板</a>
+            ${isVisitFailed ? `
+              <button class="btn-action btn-retry-visit" onclick="retryVisit('${escHtml(mon.ip)}')">  🔄 重新访问</button>
+              <button class="btn-action btn-mark-success" onclick="markSuccess('${escHtml(mon.ip)}')">  ✅ 标记成功</button>
+            ` : ''}
           </div>
 
           <div class="card-target ${mon.alive === true ? 'show' : ''}">
